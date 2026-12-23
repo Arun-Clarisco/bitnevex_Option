@@ -1,9 +1,17 @@
+require('./loadEnv');
 const express = require('express');
 const path = require('path');
 const cookieParser = require('cookie-parser');
 const morgan = require('morgan');
 const cors = require('cors');
 const config = require("./config/config");
+// Fail fast instead of running with empty signing secrets
+for (const [name, value] of [["JWT_TOKEN_ADMIN", config.jwtTokenAdmin], ["JWT_TOKEN_CUSTOMERS", config.jwtTokenCustomers]]) {
+  if (!value) throw new Error(`${name} is not set in .env`);
+  if (String(value).length < 32) console.warn(`[security] ${name} is shorter than 32 characters; use a long random value`);
+}
+const { corsOrigin } = require("./corsOrigins");
+const { securityHeaders, blockPrivateFiles, sanitizeBody, globalLimiter } = require("./middleware/security");
 
 require("./model/db"); //** mongo-db connection imported */
 
@@ -18,32 +26,29 @@ const placeBetController = require('./controllers/place-bet.controller');
 const app = express();
 const port = config.port;
 
+app.disable('x-powered-by');
+// Real client IP for rate limiting and admin IP allowlists. Default trusts only proxies on loopback/private networks.
+// Set TRUST_PROXY (e.g. "1" or a CIDR list) in .env if the API sits behind another proxy such as Cloudflare.
+app.set('trust proxy', process.env.TRUST_PROXY || 'loopback, linklocal, uniquelocal');
+app.use(securityHeaders);
 app.use(morgan("dev"));
-app.use(express.json({ limit: "100kb" }));
-app.use(express.urlencoded({ extended: false }));
 app.use(cookieParser());
 
-const allowedOrigins = new Set([
-  "https://nvxo.io",
-  "https://www.nvxo.io",
-  "https://7lxqmpsow7obo7evycdsp.nvxo.io",
-  "http://localhost:3000",
-  "http://localhost:3001",
-  "https://api-test-console.vercel.app/"
-].filter(Boolean));
-
 app.use(cors({
-  origin(origin, callback) {
-    const localOrigin = origin && /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin);
-    if (!origin || localOrigin || allowedOrigins.has(origin)) return callback(null, true);
-    return callback(new Error("Origin is not allowed by CORS"));
-  },
+  origin: corsOrigin, // allowed origins: CORS_ORIGINS in the .env file
   credentials: true,
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   allowedHeaders: ["Content-Type", "Authorization", "X-CSRF-Token", "x-web-client-module", "X-Security-Header", "secure-header-value", "X-Client-IP"],
 }));
-app.use(express.static(path.join(__dirname, 'public')));
+// Reject abusive API traffic before static handling and body parsing consume resources.
+app.use(['/api', '/appapi', '/webapi', '/admapi'], globalLimiter);
+// The maintenance settings file lives under public/ but must never be downloadable
+app.use(blockPrivateFiles);
+app.use(express.static(path.join(__dirname, 'public'), { dotfiles: 'deny', index: false }));
 app.set('port', port);
+app.use(express.json({ limit: "100kb" }));
+app.use(express.urlencoded({ limit: "100kb", extended: false }));
+app.use(sanitizeBody);
 
 app.use('/api', commonHelper.middlewareApi, apiRouter);
 app.use('/webapi', commonHelper.middlewareWebapi, webapiRouter);
@@ -103,6 +108,9 @@ app.use(function (req, res, next) {
 
 // error handler (no view engine is configured, so answer with JSON)
 app.use(function (err, req, res, next) {
+  if (err && err.message === "Origin is not allowed by CORS") return res.status(403).json({ status: false, message: "Origin not allowed" });
+  if (err && err.type === "entity.too.large") return res.status(413).json({ status: false, message: "Request is too large" });
+  if (err && err.type === "entity.parse.failed") return res.status(400).json({ status: false, message: "Invalid JSON" });
   console.error("Unhandled error:", err.message);
   res.status(err.status || 500).json({ status: false, message: "Something went wrong" });
 });

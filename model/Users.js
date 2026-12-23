@@ -4,7 +4,7 @@ var Schema = mongoose.Schema;
 var usersSchema = new Schema({
    "userIdOld": {type: String, default: "New"},
    "userId": {type: String, default: 0},
-   "securityKey": {type: Number, default: 0},
+   "securityKey": { type: [Number], default: [] }, // one key per login session (bitnevex_api helpers/userSessions.js)
    "username"   : {type:String, default: ''},
    // index: true
    // required: true,

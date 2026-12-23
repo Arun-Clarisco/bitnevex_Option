@@ -2,13 +2,13 @@ const Mongoose = require("mongoose");
 const { ObjectId } = Mongoose.Types;
 
 const OptionsGame = Mongoose.model("OptionsGame");
-const OptionsGameBalance = Mongoose.model("OptionsGameBalanceUpdation");
 const UserWallet = Mongoose.model("UserWallet");
 const CurrencySymbol = Mongoose.model("CurrencySymbol");
 const Competion = Mongoose.model("Competion");
 const TradingGameData = Mongoose.model("Trading Time Settings");
 
 const game = require("../services/options-game.services");
+const optionsLedger = require("../helpers/optionsLedger");
 
 const GENERIC_ERROR = "Something went wrong! Please try again someother time";
 
@@ -46,18 +46,22 @@ const addNewPlacebit = async (req, res) => {
     const bustPrice = game.calcBustPrice(entryPrice, multiplier, direction, pair.priceDecimal);
     if (!(bustPrice > 0)) return fail(res, "Invalid liquidation price for the current market");
 
-    // Debit atomically: only succeeds while the balance still covers the wager
+    // Hold the wager through the ledger under the bet's id: it only succeeds while the balance
+    // still covers the wager, and the same bet can't be charged twice.
     const walletFilter = { userId, currencyId: ObjectId(currencyId) };
-    const before = await UserWallet.findOneAndUpdate(
-      { ...walletFilter, optionsGameAmount: { $gte: wager } },
-      { $inc: { optionsGameAmount: -wager, optionsHold: wager } },
-      { new: false, projection: { optionsGameAmount: 1 } }
-    ).lean();
-    if (!before) return fail(res, "Please check your USDT balance in options wallet!");
+    const betId = new ObjectId();
+    const money = { userId, currencyId: walletFilter.currencyId, wager, betId };
+    try {
+      await optionsLedger.placeBet(money);
+    } catch (error) {
+      if (optionsLedger.isInsufficient(error)) return fail(res, "Please check your USDT balance in options wallet!");
+      throw error;
+    }
 
     let bet;
     try {
       bet = await OptionsGame.create({
+        _id: betId,
         userId,
         currencyId: walletFilter.currencyId,
         predictionAmt: wager,
@@ -72,21 +76,12 @@ const addNewPlacebit = async (req, res) => {
       });
     } catch (error) {
       // Give the funds back if the position could not be stored
-      await UserWallet.updateOne(walletFilter, { $inc: { optionsGameAmount: wager, optionsHold: -wager } });
+      await optionsLedger.refundBet(money);
       throw error;
     }
 
-    const oldBalance = Number(before.optionsGameAmount) || 0;
-    const newBalance = game.round(oldBalance - wager);
-    await OptionsGameBalance.create({
-      userId: String(userId),
-      currencyId: walletFilter.currencyId,
-      amount: newBalance,
-      difference: wager,
-      oldBalance,
-      lastId: String(bet._id),
-      type: "Options Game",
-    });
+    const wallet = await UserWallet.findOne(walletFilter, { optionsGameAmount: 1 }).lean();
+    const newBalance = Number(wallet && wallet.optionsGameAmount) || 0;
 
     return res.send({
       status: true,

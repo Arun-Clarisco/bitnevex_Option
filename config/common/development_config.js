@@ -25,6 +25,7 @@ module.exports = {
 	dbconnection: `mongodb://${dbUser}:${dbPwd}@${env.DB_HOST}/${dbName}${dbOptions}`,
 	caPath: env.DB_CA_PATH || "",
 	port: Number(env.PORT) || 4006,
+	env_mode: env.ENV_MODE || 'Local',
 	jwtTokenAdmin: env.JWT_TOKEN_ADMIN,
 	jwtTokenCustomers: env.JWT_TOKEN_CUSTOMERS,
 	sectionStatus: {

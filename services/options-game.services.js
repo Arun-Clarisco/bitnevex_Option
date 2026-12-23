@@ -2,11 +2,10 @@ const Mongoose = require("mongoose");
 const { ObjectId } = Mongoose.Types;
 
 const OptionsGame = Mongoose.model("OptionsGame");
-const OptionsGameBalance = Mongoose.model("OptionsGameBalanceUpdation");
-const UserWallet = Mongoose.model("UserWallet");
 const Pairs = Mongoose.model("Pairs");
 const CurrencySymbol = Mongoose.model("CurrencySymbol");
 const TradingGameData = Mongoose.model("Trading Time Settings");
+const optionsLedger = require("../helpers/optionsLedger");
 
 const STATUS = Object.freeze({ OPEN: 0, CLOSED: 1, PROCESSING: 2 });
 const MULTIPLIERS = Object.freeze([500, 750, 1000]);
@@ -100,29 +99,8 @@ const settleBet = async (bet, exitPrice, source = "auto") => {
   const stake = Number(bet.actualpredictionAmt);
   const credit = outcome === "win" ? stake + profitLoss : outcome === "even" ? stake : 0;
 
-  const walletFilter = { userId: ObjectId(bet.userId), currencyId: ObjectId(bet.currencyId) };
-  const before = await UserWallet.findOneAndUpdate(
-    walletFilter,
-    { $inc: { optionsGameAmount: credit, optionsHold: -Number(bet.predictionAmt) } },
-    { new: false, projection: { optionsGameAmount: 1 } }
-  ).lean();
-  if (!before) throw new Error("User wallet not found");
-
-  // Hold can never go below zero
-  await UserWallet.updateOne({ ...walletFilter, optionsHold: { $lt: 0 } }, { $set: { optionsHold: 0 } });
-
-  const oldBalance = Number(before.optionsGameAmount) || 0;
-  await OptionsGameBalance.create({
-    userId: String(bet.userId),
-    currencyId: walletFilter.currencyId,
-    amount: oldBalance + credit,
-    difference: credit,
-    oldBalance,
-    holdAmount: stake,
-    addedAmount: credit,
-    lastId: String(bet._id),
-    type: HISTORY_TYPES[source][outcome],
-  });
+  // Releases the held wager: fee to the fees account, `credit` to the user, the rest to the game account
+  await optionsLedger.settleBet(bet, credit, HISTORY_TYPES[source][outcome]);
 
   const result = outcome === "win" ? { winAmt: profitLoss } : { lossAmt: profitLoss };
   return OptionsGame.findByIdAndUpdate(

@@ -41,3 +41,9 @@ require("./Pairs");
 require("./CurrencySymbol");
 require("./Competion");
 require("./tradingTimeSettings");
+// Shared with bitnevex_api: double-entry ledger, admin request log and audit trail
+require("./LedgerJournal");
+require("./LedgerEntry");
+require("./SubAdminActivityLog");
+require("./AuditTrail");
+require("./AuditTrailHead");

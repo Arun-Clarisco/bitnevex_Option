@@ -7,6 +7,7 @@ var adminSchema = new Schema({
 	"profile": { type: String, default: '' },
 	"role": { type: Number, default: 1 },
 	"roles": { type: Object, default: {} },
+	"allowedIps": { type: [String], default: [] },
 	"otp": { type: Number, default: 0 },
 	"OTPTime": { type: Date, default: Date.now },
 	"forgotId": { type: String, default: 0 },
@@ -14,6 +15,7 @@ var adminSchema = new Schema({
 	"forgotDate": { type: Date, default: Date.now },
 	"dateTime": { type: Date, default: Date.now },
 	"attempt": { type: Number, default: 0 },
-	"attemptTime": { type: Date, default: null }
+	"attemptTime": { type: Date, default: null },
+	"securityKey": { type: Number, default: 0 }
 });
 module.exports = mongoose.model('Admin', adminSchema, 'Admin');

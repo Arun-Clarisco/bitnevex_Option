@@ -6,6 +6,9 @@ const config = require("../config/config");
 
 const Users = Mongoose.model("Users");
 const Admin = Mongoose.model("Admin");
+const SubAdminActivityLog = Mongoose.model("SubAdminActivityLog");
+const adminAccess = require("./adminAccess");
+const auditTrail = require("./auditTrail");
 
 const { jwtTokenAdmin, jwtTokenCustomers } = config;
 const { ObjectId } = Mongoose.Types;
@@ -101,19 +104,73 @@ exports.resolveSocketUser = async (socket, data = {}) => {
 
 //** ---------- admin token ---------- */
 
+// Same checks as bitnevex_api: the token's securityKey must still match (it changes on admin logout),
+// the request must come from an allowed IP, and a sub-admin needs the route's permission.
+const verifyAdminToken = async (request) => {
+  const auth = request.headers.authorization || "";
+  const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+  if (!token || token === "null") return null;
+  try {
+    const payload = jwt.verify(token, jwtTokenAdmin);
+    if (!payload || !payload.subject || !ObjectId.isValid(payload.subject)) return null;
+    return await Admin.findOne(
+      { _id: ObjectId(payload.subject), status: 1, securityKey: payload.securityKey },
+      { role: 1, roles: 1, allowedIps: 1 }
+    ).lean();
+  } catch (e) {
+    return null;
+  }
+};
+
+// Every admin API call is logged, like in bitnevex_api: the request log and the tamper-evident audit trail.
+const auditAdminRequest = (request, res, adminId) => {
+  res.once("finish", () => {
+    const path = String(request.originalUrl || request.path || "");
+    const action = request.adminAction;
+    const log = {
+      adminuserid: ObjectId(adminId),
+      ip: adminAccess.requestIp(request),
+      browser: String(request.headers["user-agent"] || "").slice(0, 300),
+      type: "Admin API",
+      lastId: "",
+      remark: `${request.method} ${path}`.slice(0, 500),
+      comment: `HTTP ${res.statusCode}${action ? `; ${action.module} ${action.action}` : ""}`,
+      path: path.slice(0, 1000),
+      method: request.method,
+      statusCode: res.statusCode,
+    };
+    SubAdminActivityLog.create(log).catch((error) => console.error("[admin-audit] failed to record request", error.message));
+    auditTrail.record({
+      actorType: "admin",
+      actorId: adminId,
+      action: `${request.method} ${path.split("?")[0]}`,
+      category: (action && action.module) || "Options admin",
+      details: { statusCode: res.statusCode, permission: (action && action.action) || "" },
+      ip: log.ip,
+      userAgent: log.browser,
+    });
+  });
+};
+
 exports.tokenMiddlewareAdmin = async (req, res, next) => {
   try {
-    const auth = req.headers.authorization;
-    const token = auth && auth.split(" ")[1];
-    if (!token || token === "null") return res.status(401).send("unauthorized");
-    const payload = jwt.verify(token, jwtTokenAdmin);
-    if (!payload || !ObjectId.isValid(payload.subject)) return res.status(401).send("unauthorized");
-    const admin = await Admin.exists({ _id: ObjectId(payload.subject), status: 1 });
+    const admin = await verifyAdminToken(req);
     if (!admin) return res.status(401).send("unauthorized");
-    req.userId = payload.subject;
+    const adminId = String(admin._id);
+    req.adminAction = adminAccess.resolvePermission(req);
+    auditAdminRequest(req, res, adminId);
+    if (!adminAccess.ipAllowed(admin, req)) {
+      return res.status(403).json({ status: false, message: "This staff account cannot access the API from this IP address." });
+    }
+    if (!adminAccess.hasPermission(admin, req)) {
+      return res.status(403).json({ status: false, message: "You do not have permission to perform this action." });
+    }
+    req.userId = adminId;
+    req.adminRole = Number(admin.role);
     next();
   } catch (error) {
-    return res.status(403).json({ status: false, message: "unauthorized" });
+    console.error("tokenMiddlewareAdmin", error.message);
+    return res.status(401).send("unauthorized");
   }
 };
 

@@ -48,3 +48,5 @@ const optionsGameBalanceUpdation = new schema({
 });
 
 module.exports = Mongoose.model('OptionsGameBalanceUpdation', optionsGameBalanceUpdation, 'OptionsGameBalanceUpdation')
+
+// module.exports = gameWalletBalance = model('OptionsGameBalanceUpdation', optionsGameBalanceUpdation);
