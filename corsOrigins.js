@@ -8,6 +8,8 @@ const FALLBACK_ORIGINS = [
   "https://www.nvxo.io",
   "https://7lxqmpsow7obo7evycdsp.nvxo.io",
   "https://api-test-console.vercel.app",
+  "https://stagingexchange.nvxo.io",
+  "https://0xfo81i6a7dpc7gf1f3u.nvxo.io",
 ];
 
 const CORS_ERROR = "Origin is not allowed by CORS";
