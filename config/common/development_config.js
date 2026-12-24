@@ -25,7 +25,8 @@ module.exports = {
 	dbconnection: `mongodb://${dbUser}:${dbPwd}@${env.DB_HOST}/${dbName}${dbOptions}`,
 	caPath: env.DB_CA_PATH || "",
 	port: Number(env.PORT) || 4006,
-	env_mode: env.ENV_MODE || 'Local',
+	// Same value as NODE_ENV in .env (local / staging / production); "live" counts as "production" (turns on HSTS in middleware/security.js)
+	env_mode: ((env.NODE_ENV || "local").toLowerCase() === "live") ? "production" : (env.NODE_ENV || "local").toLowerCase(),
 	jwtTokenAdmin: env.JWT_TOKEN_ADMIN,
 	jwtTokenCustomers: env.JWT_TOKEN_CUSTOMERS,
 	sectionStatus: {

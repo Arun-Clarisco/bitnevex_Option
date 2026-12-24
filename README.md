@@ -22,7 +22,7 @@ Balance changes use MongoDB transactions, so the database must be a replica set.
 | `CORS_ORIGINS` | Comma-separated allowed origins. If it's not set, the built-in list in `corsOrigins.js` is used. |
 | `CORS_ALLOW_LOCALHOST` | `true` also allows `http://localhost:<port>`. It defaults to true except when `NODE_ENV` is production or live. |
 | `TRUST_PROXY` | Express trust proxy setting, for the real client IP (rate limit, admin IP allowlist). |
-| `ENV_MODE` | `production` turns on HSTS. |
+| `NODE_ENV` | `local`, `staging`, `production` or `live`. Set in `.env`; it wins over the npm/pm2 value. `production`/`live` turns on HSTS. |
 | `OPTIONS_GAME_CRON` | `Disable` stops the cron that closes expired and liquidated bets. |
 
 ## Balances

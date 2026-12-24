@@ -1,3 +1,12 @@
+// NODE_ENV can be set in .env (local / staging / production / live). When it is,
+// it wins over the value pm2 / the npm script set, so the mode is changed in one place.
+{
+	const envFile = require('path').join(__dirname, '.env');
+	if (require('fs').existsSync(envFile)) {
+		const fromFile = require('dotenv').parse(require('fs').readFileSync(envFile)).NODE_ENV;
+		if (fromFile) process.env.NODE_ENV = fromFile.trim();
+	}
+}
 require('./loadEnv');
 const express = require('express');
 const path = require('path');

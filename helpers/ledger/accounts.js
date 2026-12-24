@@ -43,6 +43,8 @@ const SYSTEM_ACCOUNTS = Object.freeze({
   FAN_TOKEN: "fantoken",
   P2P: "p2p",
   OPTIONS_GAME: "optionsgame",
+  GAME_PREDICTION: "gameprediction",
+  TRADING_COMPETITION: "tradingcompetition",
   BINANCE: "binance",
   FUTURES: "futures",
   INSURANCE: "insurance",
