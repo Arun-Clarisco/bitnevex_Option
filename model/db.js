@@ -1,5 +1,4 @@
 const mongoose = require("mongoose");
-const fs = require("fs");
 const config = require("../config/config");
 
 const options = {
@@ -7,7 +6,6 @@ const options = {
     useCreateIndex: true,
     useFindAndModify: false,
     useUnifiedTopology: true,
-    ...(config.caPath && { sslCA: fs.readFileSync(__dirname + config.caPath) }),
 };
 
 mongoose

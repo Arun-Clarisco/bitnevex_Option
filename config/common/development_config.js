@@ -23,7 +23,6 @@ const dbOptions = env.DB_OPTIONS ? `?${env.DB_OPTIONS}` : "";
 module.exports = {
 	dbName: dbName,
 	dbconnection: `mongodb://${dbUser}:${dbPwd}@${env.DB_HOST}/${dbName}${dbOptions}`,
-	caPath: env.DB_CA_PATH || "",
 	port: Number(env.PORT) || 4006,
 	// Same value as NODE_ENV in .env (local / staging / production); "live" counts as "production" (turns on HSTS in middleware/security.js)
 	env_mode: ((env.NODE_ENV || "local").toLowerCase() === "live") ? "production" : (env.NODE_ENV || "local").toLowerCase(),
